@@ -1,11 +1,11 @@
 [versions]
 activity = "1.13.0"
 agp = "9.5.3"
-composeBom = "2026.11.01"
+composeBom = "2026.12.00"
 gradle-toolchains-foojay-resolver-convention = "1.0.0"
 junit-version = "4.13.2"
 json = "20260814"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 lifecycle = "2.10.0"
 
 [libraries]
