@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -218,6 +219,12 @@ fun CalculatorScreen(
         val layoutDirection = LocalLayoutDirection.current
         // Where the main diagram sits on screen, to know when it has scrolled under the header.
         var viewportTop by remember { mutableFloatStateOf(0f) }
+        var viewportHeight by remember { mutableIntStateOf(0) }
+        // Where each action's card sits on screen (top, height), so a calculation can center it.
+        val cardBounds = remember { mutableMapOf<Action, Pair<Float, Int>>() }
+        fun trackCard(action: Action) = Modifier.onGloballyPositioned {
+            cardBounds[action] = it.positionInRoot().y to it.size.height
+        }
         var diagramBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
         var diagramHeight by remember { mutableIntStateOf(0) }
         val headerPx = with(LocalDensity.current) { padding.calculateTopPadding().toPx() }
@@ -233,7 +240,10 @@ fun CalculatorScreen(
                     end = padding.calculateEndPadding(layoutDirection),
                     bottom = padding.calculateBottomPadding(),
                 )
-                .onGloballyPositioned { viewportTop = it.positionInRoot().y }
+                .onGloballyPositioned {
+                    viewportTop = it.positionInRoot().y
+                    viewportHeight = it.size.height
+                }
                 // Keeps content above the keyboard when the action bar (which normally does it) is hidden.
                 .consumeWindowInsets(padding)
                 .imePadding()
@@ -250,9 +260,21 @@ fun CalculatorScreen(
                     )
                 }
             }
-            val dimensions = @Composable { DimensionsCard(vm, state, fieldFocus) }
+            val dimensions = @Composable { DimensionsCard(vm, state, fieldFocus, trackCard(Action.SYNTHESIZE)) }
             val parameters = @Composable {
-                ParametersCard(vm, state, fieldFocus)
+                ParametersCard(vm, state, fieldFocus, trackCard(Action.ANALYZE))
+            }
+            // After Synthesize or Analyze, scroll the card it filled in to the middle of the visible
+            // area (or its top to the top, if it's taller). Only for new runs, not when returning.
+            var centeredRun by rememberSaveable { mutableIntStateOf(state.runId) }
+            LaunchedEffect(state.runId) {
+                if (state.runId == centeredRun) return@LaunchedEffect
+                centeredRun = state.runId
+                val (top, height) = cardBounds[state.lastAction] ?: return@LaunchedEffect
+                val visibleTop = viewportTop + headerPx
+                val visibleHeight = viewportHeight - headerPx
+                val inset = if (height > visibleHeight) 0f else (visibleHeight - height) / 2f
+                scroll.animateScrollBy(top - visibleTop - inset)
             }
             Column(
                 Modifier
@@ -395,7 +417,12 @@ private fun Diagram(
 }
 
 @Composable
-private fun DimensionsCard(vm: CalculatorViewModel, state: CalculatorState, focus: FieldFocus) {
+private fun DimensionsCard(
+    vm: CalculatorViewModel,
+    state: CalculatorState,
+    focus: FieldFocus,
+    modifier: Modifier = Modifier,
+) {
     val line = vm.line
     val outputs = vm.outputsOf(Action.SYNTHESIZE)
     SectionCard(
@@ -411,6 +438,7 @@ private fun DimensionsCard(vm: CalculatorViewModel, state: CalculatorState, focu
         },
         accent = LocalAccents.current.synthesize,
         reveal = Reveal(state.runId, state.lastAction == Action.SYNTHESIZE, fromBottomStart = true),
+        modifier = modifier,
     ) {
         if (line.targets.size > 1) SolveForRow(line, state.target, vm::onTargetChange)
         if (line == LineType.TWP) {
@@ -477,7 +505,12 @@ private fun symbolOf(label: String): String =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ParametersCard(vm: CalculatorViewModel, state: CalculatorState, focus: FieldFocus) {
+private fun ParametersCard(
+    vm: CalculatorViewModel,
+    state: CalculatorState,
+    focus: FieldFocus,
+    modifier: Modifier = Modifier,
+) {
     val line = vm.line
     val anaOutputs = vm.outputsOf(Action.ANALYZE)
     SectionCard(
@@ -486,6 +519,7 @@ private fun ParametersCard(vm: CalculatorViewModel, state: CalculatorState, focu
         footer = stringResource(R.string.par_subtitle),
         accent = LocalAccents.current.analyze,
         reveal = Reveal(state.runId, state.lastAction == Action.ANALYZE, fromBottomStart = false),
+        modifier = modifier,
     ) {
         if (line.coupled) {
             Text(
@@ -743,6 +777,7 @@ private fun SectionCard(
     footer: String,
     accent: Color,
     reveal: Reveal,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     // Circular reveal from the original app: a circle of the action's color grows from a
@@ -756,7 +791,7 @@ private fun SectionCard(
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(CardDefaults.shape)
             .drawWithContent {
