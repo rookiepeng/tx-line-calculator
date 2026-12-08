@@ -75,13 +75,15 @@
     <string name="unit">Unit</string>
 
     <!-- screen -->
-    <string name="dim_subtitle_pick">Pick what Synthesize solves for</string>
-    <string name="dim_subtitle_coupled">W, G and L are solved by Synthesize</string>
-    <string name="par_subtitle">Solved by Analyze</string>
+    <string name="dim_subtitle_pick">Synthesize solves for the dimension picked above</string>
+    <string name="dim_subtitle_single">Synthesize solves for %1$s</string>
+    <string name="dim_subtitle_coupled">Synthesize solves for W, G and L</string>
+    <string name="par_subtitle">Analyze solves for these from the dimensions</string>
     <string name="synthesize_from">Synthesize from</string>
     <string name="mode_z0k">Z0 and k</string>
     <string name="mode_z0eo">Z0e and Z0o</string>
     <string name="solve_for">Solve for %1$s</string>
+    <string name="solve_for_label">Solve for</string>
     <string name="diagram_description">Cross-section of a %1$s</string>
     <string name="materials_title">Materials &amp; Loss</string>
     <string name="materials_subtitle">Optional, used for loss</string>
@@ -160,7 +162,7 @@
     <string name="tools_qw_design">Design in microstrip</string>
     <string name="label_ecpw_s">(S) Strip Spacing</string>
     <string name="label_g2">(G) Gap to Ground</string>
-    <string name="dim_subtitle_ecpw">W, S and L are solved by Synthesize</string>
+    <string name="dim_subtitle_ecpw">Synthesize solves for W, S and L</string>
     <string name="out_zdiff">(Zdiff) Differential Impedance</string>
     <string name="out_zcm">(Zcm) Common Mode Impedance</string>
     <string name="label_twp_d">(d) Wire Diameter</string>

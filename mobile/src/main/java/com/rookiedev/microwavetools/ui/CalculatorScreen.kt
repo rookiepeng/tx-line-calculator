@@ -23,6 +23,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,7 +47,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -58,8 +58,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -67,8 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -405,17 +401,18 @@ private fun DimensionsCard(vm: CalculatorViewModel, state: CalculatorState, focu
     SectionCard(
         icon = R.drawable.vt_ruler,
         title = stringResource(R.string.Dim),
-        subtitle = stringResource(
-            when {
-                line == LineType.ECPW -> R.string.dim_subtitle_ecpw
-                line.coupled -> R.string.dim_subtitle_coupled
-                else -> R.string.dim_subtitle_pick
-            },
-        ),
+        footer = when {
+            line == LineType.ECPW -> stringResource(R.string.dim_subtitle_ecpw)
+            line.coupled -> stringResource(R.string.dim_subtitle_coupled)
+            line.targets.size == 1 -> stringResource(
+                R.string.dim_subtitle_single, symbolOf(stringResource(line.labelOf(line.targets[0]))),
+            )
+            else -> stringResource(R.string.dim_subtitle_pick)
+        },
         accent = LocalAccents.current.synthesize,
         reveal = Reveal(state.runId, state.lastAction == Action.SYNTHESIZE, fromBottomStart = true),
     ) {
-        val hasRadios = line.targets.isNotEmpty()
+        if (line.targets.size > 1) SolveForRow(line, state.target, vm::onTargetChange)
         if (line == LineType.TWP) {
             PresetMenu(
                 label = stringResource(R.string.preset_awg),
@@ -442,27 +439,41 @@ private fun DimensionsCard(vm: CalculatorViewModel, state: CalculatorState, focu
                 solvedBy = if (id in outputs) Action.SYNTHESIZE else null,
                 flash = id in state.updated,
                 runId = state.runId,
-                leading = if (!hasRadios) null else {
-                    {
-                        if (id in line.targets) {
-                            val solveFor = stringResource(R.string.solve_for, stringResource(line.labelOf(id)))
-                            RadioButton(
-                                selected = state.target == id,
-                                onClick = { vm.onTargetChange(id) },
-                                colors = RadioButtonDefaults.colors(selectedColor = LocalAccents.current.synthesize),
-                                modifier = Modifier.semantics {
-                                    contentDescription = solveFor
-                                },
-                            )
-                        } else {
-                            Spacer(Modifier.width(48.dp))
-                        }
-                    }
-                },
             )
         }
     }
 }
+
+/** Which dimension Synthesize solves for, as one segmented control rather than a radio per row. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SolveForRow(line: LineType, target: FieldId?, onChange: (FieldId) -> Unit) {
+    val accents = LocalAccents.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.solve_for_label),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        SingleChoiceSegmentedButtonRow {
+            line.targets.forEachIndexed { i, id ->
+                val label = stringResource(line.labelOf(id))
+                val description = stringResource(R.string.solve_for, label)
+                SegmentedButton(
+                    selected = target == id,
+                    onClick = { onChange(id) },
+                    shape = SegmentedButtonDefaults.itemShape(i, line.targets.size),
+                    colors = SegmentedButtonDefaults.colors(activeContainerColor = accents.synthesizeContainer),
+                    modifier = Modifier.semantics { contentDescription = description },
+                ) { Text(symbolOf(label)) }
+            }
+        }
+    }
+}
+
+/** The symbol in a field label's parentheses: "(W) Metal Width" gives "W". */
+private fun symbolOf(label: String): String =
+    Regex("""^\(([^)]*)\)""").find(label)?.groupValues?.get(1) ?: label
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -472,7 +483,7 @@ private fun ParametersCard(vm: CalculatorViewModel, state: CalculatorState, focu
     SectionCard(
         icon = R.drawable.vt_wave,
         title = stringResource(R.string.Par),
-        subtitle = stringResource(R.string.par_subtitle),
+        footer = stringResource(R.string.par_subtitle),
         accent = LocalAccents.current.analyze,
         reveal = Reveal(state.runId, state.lastAction == Action.ANALYZE, fromBottomStart = false),
     ) {
@@ -504,7 +515,6 @@ private fun ParametersCard(vm: CalculatorViewModel, state: CalculatorState, focu
                 solvedBy = if (id in anaOutputs) Action.ANALYZE else null,
                 flash = id in state.updated,
                 runId = state.runId,
-                leading = null,
             )
         }
     }
@@ -582,7 +592,6 @@ private fun MaterialsSheet(vm: CalculatorViewModel, state: CalculatorState, focu
                 solvedBy = null,
                 flash = false,
                 runId = state.runId,
-                leading = null,
             )
         }
     }
@@ -731,7 +740,7 @@ private data class Reveal(val runId: Int, val active: Boolean, val fromBottomSta
 private fun SectionCard(
     icon: Int,
     title: String,
-    subtitle: String,
+    footer: String,
     accent: Color,
     reveal: Reveal,
     content: @Composable () -> Unit,
@@ -765,16 +774,19 @@ private fun SectionCard(
             },
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A small header so the tinted values and the result flash carry the color; the
+            // explanation sits quietly underneath the fields.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(icon), contentDescription = null, tint = accent, modifier = Modifier.size(32.dp))
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = accent)
-                }
+                Icon(painterResource(icon), contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium)
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
             content()
+            Text(
+                footer,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -793,7 +805,6 @@ private fun FieldRow(
     solvedBy: Action?,
     flash: Boolean,
     runId: Int,
-    leading: (@Composable () -> Unit)?,
 ) {
     val accents = LocalAccents.current
     val accent = when (solvedBy) {
@@ -830,65 +841,55 @@ private fun FieldRow(
         )
     }
 
-    Row(verticalAlignment = Alignment.Top) {
-        if (leading != null) {
-            Box(Modifier.padding(top = 8.dp)) { leading() }
-        }
-        OutlinedTextField(
-            value = field.text,
-            onValueChange = { vm.onTextChange(id, it) },
-            label = { Text(stringResource(vm.line.labelOf(id)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            suffix = id.unitKind.suffix?.let { { Text(it) } },
-            isError = field.error != null,
-            supportingText = field.error?.let { { Text(stringResource(it)) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-            colors = colors,
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(fieldFocus.requesters.getValue(id))
-                .onFocusChanged {
-                    if (it.isFocused) fieldFocus.focused = id
-                    else if (fieldFocus.focused == id) fieldFocus.focused = null
-                },
-        )
-        if (id.unitKind.selectable) {
-            Spacer(Modifier.width(8.dp))
-            UnitPicker(
-                units = id.unitKind.choices,
-                selected = field.unit,
-                onSelect = { vm.onUnitChange(id, it) },
-            )
-        }
-    }
+    OutlinedTextField(
+        value = field.text,
+        onValueChange = { vm.onTextChange(id, it) },
+        label = { Text(stringResource(vm.line.labelOf(id)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        suffix = id.unitKind.suffix?.let { { Text(it) } },
+        trailingIcon = if (!id.unitKind.selectable) null else {
+            {
+                UnitMenu(
+                    units = id.unitKind.choices,
+                    selected = field.unit,
+                    onSelect = { vm.onUnitChange(id, it) },
+                )
+            }
+        },
+        isError = field.error != null,
+        supportingText = field.error?.let { { Text(stringResource(it)) } },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        colors = colors,
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(fieldFocus.requesters.getValue(id))
+            .onFocusChanged {
+                if (it.isFocused) fieldFocus.focused = id
+                else if (fieldFocus.focused == id) fieldFocus.focused = null
+            },
+    )
 }
 
+/** The field's unit as a compact menu button inside the field, in place of a second outlined box. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnitPicker(units: List<String>, selected: String, onSelect: (String) -> Unit) {
+private fun UnitMenu(units: List<String>, selected: String, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = Modifier.widthIn(max = 112.dp),
-    ) {
-        OutlinedTextField(
-            value = selected,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(stringResource(R.string.unit)) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+    val description = "${stringResource(R.string.unit)}, $selected"
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            contentPadding = PaddingValues(start = 12.dp, end = 4.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            modifier = Modifier.semantics { contentDescription = description },
+        ) {
+            Text(selected)
+            ExposedDropdownMenuDefaults.TrailingIcon(expanded)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (u in units) {
-                DropdownMenuItem(
-                    text = { Text(u) },
-                    onClick = { onSelect(u); expanded = false },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-                )
+                DropdownMenuItem(text = { Text(u) }, onClick = { onSelect(u); expanded = false })
             }
         }
     }
